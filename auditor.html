@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Auditor — MCP Config Audit by Xyvara Labs</title><meta name="description" content="Paste your MCP config and get an instant security grade with fixes and a sanitized config. Free and private.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="nav"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<button class="burger" id="burger" aria-label="Menu" aria-expanded="false">☰</button>
+<nav class="links" id="links"><a class="" href="index.html">Home</a><a class="on" href="auditor.html">Auditor</a><a class="" href="checks.html">Checks</a><a class="" href="fixes.html">Fixes</a><a class="" href="pricing.html">Pricing</a><a class="" href="guide.html">Guide</a></nav></div></header>
+<main>
+<p class="eyebrow">AUDITOR</p><h1 class="page-h">Grade your <em>MCP config</em></h1>
+<p class="lead">Paste the whole config. It is parsed in this tab only — open DevTools and watch: no request carries it anywhere.</p>
+<div class="split"><div class="card">
+<div class="btns"><button class="btn sm" id="loadRisky">Load risky sample</button><button class="btn sm" id="loadSafe">Load safe sample</button><label class="btn sm" style="margin:0">Upload .json<input type="file" id="file" accept=".json,.jsonc,.txt" hidden></label></div>
+<label for="input">Your MCP config (mcpServers / servers)</label>
+<textarea id="input" rows="22" spellcheck="false" placeholder='{"mcpServers": { ... }}'></textarea>
+<button class="btn primary full" id="run">Audit config →</button>
+</div><div>
+<div class="card glow" id="result"><p class="mut">Your grade and findings appear here. Start with the risky sample if you just want to see it work.</p></div>
+<div class="card" id="sanitizedCard" hidden><h3>Sanitized config</h3><p class="mut small">Same config, secrets swapped for ${VAR} references, dangerous auto-approve removed. Set the variables in your shell, rotate exposed keys, pin versions.</p>
+<pre id="sanitized"></pre>
+<div class="btns"><button class="btn sm" id="copyClean">Copy sanitized config</button><button class="btn sm" id="copyReport">Copy Markdown report</button><button class="btn sm" id="downloadReport">Download report</button></div></div>
+</div></div>
+<script type="module">
+import { auditConfig, markdownReport, SAMPLE_RISKY, SAMPLE_SAFE } from "./src/core.js";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let last = null;
+function render() {
+  const r = auditConfig($("input").value);
+  last = r;
+  if (!r.ok) { $("result").innerHTML = `<h3 class="bad">Could not audit</h3><p class="mut">${esc(r.error)}</p>`; $("sanitizedCard").hidden = true; return; }
+  const color = r.grade === "A" ? "good" : (r.grade === "F" || r.grade === "D") ? "bad" : "";
+  let h = `<p class="mut">Servers: ${r.servers.map(s=>esc(s.name)).join(", ")}</p>
+    <div class="big">Grade <span class="${color}">${r.grade}</span><span> · ${r.score}/100</span></div>
+    <div class="bar"><i style="width:${100-r.score}%"></i></div>
+    <p><b class="bad">${r.counts.critical} critical</b> · ${r.counts.high} high · ${r.counts.medium} medium · ${r.counts.low} low</p>`;
+  if (!r.findings.length) h += `<p class="good"><b>No findings.</b> Pinned, scoped, secrets in variables. Re-audit after every change.</p>`;
+  for (const f of r.findings) h += `<div class="finding"><p><b class="${f.severity==="critical"?"bad":""}">[${esc(f.severity.toUpperCase())}] ${esc(f.server)}</b> — ${esc(f.title)}</p><p class="mut">${esc(f.detail)}</p><p class="fix">Fix: ${esc(f.fix)}</p></div>`;
+  $("result").innerHTML = h;
+  $("sanitized").textContent = r.sanitized;
+  $("sanitizedCard").hidden = false;
+}
+$("run").addEventListener("click", render);
+$("input").addEventListener("input", () => { if ($("input").value.trim().length > 20) render(); });
+$("loadRisky").addEventListener("click", () => { $("input").value = SAMPLE_RISKY; render(); });
+$("loadSafe").addEventListener("click", () => { $("input").value = SAMPLE_SAFE; render(); });
+$("file").addEventListener("change", async (e) => { const f = e.target.files[0]; if (f) { $("input").value = await f.text(); render(); } });
+$("copyClean").addEventListener("click", () => navigator.clipboard.writeText(last?.sanitized || ""));
+$("copyReport").addEventListener("click", () => navigator.clipboard.writeText(last ? markdownReport(last) : ""));
+$("downloadReport").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([last ? markdownReport(last) : ""], {type:"text/markdown"}));
+  a.download = "mcp-config-audit-report.md"; a.click(); URL.revokeObjectURL(a.href);
+});
+$("input").value = SAMPLE_RISKY; render();
+</script>
+</main>
+<footer><div class="foot"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<p class="mut">Free MCP config security auditor by Xyvara Labs. Private — your config never leaves your browser.</p>
+<div class="footbtns"><a href="index.html">Home</a><a href="auditor.html">Auditor</a><a href="checks.html">Checks</a><a href="fixes.html">Fixes</a><a href="pricing.html">Pricing</a><a href="guide.html">Guide</a><a href="https://github.com/xyvara/mcp-config-audit" target="_blank" rel="noopener">GitHub ↗</a><a href="https://xyvara-labs.vercel.app" target="_blank" rel="noopener">Xyvara Labs ↗</a></div>
+<p class="mut small">© 2026 Xyvara Labs · MIT License · Research figures checked 29 Dec 2026, sources in the GitHub README</p></div></footer>
+<script>var b=document.getElementById('burger'),l=document.getElementById('links');b.addEventListener('click',function(){var o=l.classList.toggle('open');b.setAttribute('aria-expanded',o);b.textContent=o?'✕':'☰';});</script>
+</body></html>

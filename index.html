@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Home — MCP Config Audit by Xyvara Labs</title><meta name="description" content="Free MCP config security audit: hardcoded secrets, unpinned packages, shell access, auto-approve. Private, in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="nav"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<button class="burger" id="burger" aria-label="Menu" aria-expanded="false">☰</button>
+<nav class="links" id="links"><a class="on" href="index.html">Home</a><a class="" href="auditor.html">Auditor</a><a class="" href="checks.html">Checks</a><a class="" href="fixes.html">Fixes</a><a class="" href="pricing.html">Pricing</a><a class="" href="guide.html">Guide</a></nav></div></header>
+<main>
+<section class="hero"><div><p class="eyebrow">FREE · PRIVATE · NO SIGNUP · NO UPLOAD</p>
+<h1>Your MCP config is <em>holding your keys.</em></h1>
+<p class="lead">Paste your Claude Desktop, Cursor or VS Code MCP config and get an instant security grade — hardcoded secrets, unpinned packages, shell access, root filesystem, auto-approved delete tools. 100% in your browser, because a config full of secrets should never be uploaded anywhere.</p>
+<p class="cta"><a class="btn primary big-btn" href="auditor.html">Audit my config →</a><a class="btn big-btn" href="guide.html">Where is my config?</a></p>
+<div class="stats"><div><b>24,008</b><span>secrets leaked via MCP configs in 2025</span></div><div><b>50.8%</b><span>of devs run an MCP server</span></div><div><b>$0</b><span>forever, MIT</span></div></div></div>
+<div class="card glow"><p class="mut">Risky sample config · 5 servers</p><div class="big">Grade F<span> · 0/100</span></div>
+<p><b class="bad">5 critical</b> · 4 high · 1 medium</p><div class="bar"><i style="width:100%"></i></div>
+<p class="mut">Hardcoded GitHub token, filesystem on <code>/</code>, bash wrapper, privileged Docker, plain-HTTP remote. The fixed version of the same config grades <b class="good">A</b>.</p>
+<a class="btn primary" href="auditor.html">Try the sample →</a></div></section>
+<section class="grid">
+<a class="card tile" href="auditor.html"><div class="ico">🔍</div><h3>Auditor</h3><p class="mut">Grade A–F, findings with fixes, one-click sanitized config.</p><span class="go">Open auditor →</span></a>
+<a class="card tile" href="checks.html"><div class="ico">⚠️</div><h3>Checks</h3><p class="mut">Every rule explained: what it catches and why it matters.</p><span class="go">See checks →</span></a>
+<a class="card tile" href="fixes.html"><div class="ico">🛠️</div><h3>Fixes</h3><p class="mut">Copy-paste patterns: variable refs, pinned versions, scoped folders.</p><span class="go">Get fixes →</span></a>
+<a class="card tile" href="pricing.html"><div class="ico">💰</div><h3>Pricing</h3><p class="mut">What paid secret scanners charge vs this free audit.</p><span class="go">Compare →</span></a>
+</section></main>
+<footer><div class="foot"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<p class="mut">Free MCP config security auditor by Xyvara Labs. Private — your config never leaves your browser.</p>
+<div class="footbtns"><a href="index.html">Home</a><a href="auditor.html">Auditor</a><a href="checks.html">Checks</a><a href="fixes.html">Fixes</a><a href="pricing.html">Pricing</a><a href="guide.html">Guide</a><a href="https://github.com/xyvara/mcp-config-audit" target="_blank" rel="noopener">GitHub ↗</a><a href="https://xyvara-labs.vercel.app" target="_blank" rel="noopener">Xyvara Labs ↗</a></div>
+<p class="mut small">© 2026 Xyvara Labs · MIT License · Research figures checked 29 Dec 2026, sources in the GitHub README</p></div></footer>
+<script>var b=document.getElementById('burger'),l=document.getElementById('links');b.addEventListener('click',function(){var o=l.classList.toggle('open');b.setAttribute('aria-expanded',o);b.textContent=o?'✕':'☰';});</script>
+</body></html>

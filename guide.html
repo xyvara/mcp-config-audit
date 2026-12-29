@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guide — MCP Config Audit by Xyvara Labs</title><meta name="description" content="Where MCP config files live in Claude Desktop, Cursor and VS Code, and how to audit them safely.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="nav"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<button class="burger" id="burger" aria-label="Menu" aria-expanded="false">☰</button>
+<nav class="links" id="links"><a class="" href="index.html">Home</a><a class="" href="auditor.html">Auditor</a><a class="" href="checks.html">Checks</a><a class="" href="fixes.html">Fixes</a><a class="" href="pricing.html">Pricing</a><a class="on" href="guide.html">Guide</a></nav></div></header>
+<main>
+<p class="eyebrow">GUIDE</p><h1 class="page-h">Find your config, <em>audit it safely</em></h1>
+<div class="card"><h3>Where the file lives</h3><table>
+<tr><th>Client</th><th>Config</th></tr>
+<tr><td>Claude Desktop (macOS)</td><td><code>~/Library/Application Support/Claude/claude_desktop_config.json</code></td></tr>
+<tr><td>Claude Desktop (Windows)</td><td><code>%APPDATA%\Claude\claude_desktop_config.json</code></td></tr>
+<tr><td>Cursor</td><td><code>~/.cursor/mcp.json</code> or <code>.cursor/mcp.json</code> in the project</td></tr>
+<tr><td>VS Code</td><td><code>.vscode/mcp.json</code> (uses a <code>servers</code> key — we read both)</td></tr>
+<tr><td>Claude Code</td><td><code>.mcp.json</code> in the project, or <code>~/.claude.json</code></td></tr>
+</table></div>
+<div class="grid">
+<div class="card"><div class="ico">1️⃣</div><h3>Copy the file</h3><p class="mut">Open it, copy everything. Comments and trailing commas are fine — the parser tolerates JSONC.</p></div>
+<div class="card"><div class="ico">2️⃣</div><h3>Paste &amp; grade</h3><p class="mut">The audit runs in this tab. No network call carries your config anywhere — check the source on GitHub.</p></div>
+<div class="card"><div class="ico">3️⃣</div><h3>Apply the sanitized config</h3><p class="mut">One click gives the same config with secrets swapped for <code>${VAR}</code> references and dangerous auto-approve removed. Set the variables, rotate exposed keys, pin versions.</p></div>
+</div>
+<p class="cta"><a class="btn primary big-btn" href="auditor.html">Open the auditor →</a></p></main>
+<footer><div class="foot"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<p class="mut">Free MCP config security auditor by Xyvara Labs. Private — your config never leaves your browser.</p>
+<div class="footbtns"><a href="index.html">Home</a><a href="auditor.html">Auditor</a><a href="checks.html">Checks</a><a href="fixes.html">Fixes</a><a href="pricing.html">Pricing</a><a href="guide.html">Guide</a><a href="https://github.com/xyvara/mcp-config-audit" target="_blank" rel="noopener">GitHub ↗</a><a href="https://xyvara-labs.vercel.app" target="_blank" rel="noopener">Xyvara Labs ↗</a></div>
+<p class="mut small">© 2026 Xyvara Labs · MIT License · Research figures checked 29 Dec 2026, sources in the GitHub README</p></div></footer>
+<script>var b=document.getElementById('burger'),l=document.getElementById('links');b.addEventListener('click',function(){var o=l.classList.toggle('open');b.setAttribute('aria-expanded',o);b.textContent=o?'✕':'☰';});</script>
+</body></html>

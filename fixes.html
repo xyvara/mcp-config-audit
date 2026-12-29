@@ -1,0 +1,33 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fixes — MCP Config Audit by Xyvara Labs</title><meta name="description" content="Copy-paste fixes for MCP config security findings: variable references, pinned versions, scoped access.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="nav"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<button class="burger" id="burger" aria-label="Menu" aria-expanded="false">☰</button>
+<nav class="links" id="links"><a class="" href="index.html">Home</a><a class="" href="auditor.html">Auditor</a><a class="" href="checks.html">Checks</a><a class="on" href="fixes.html">Fixes</a><a class="" href="pricing.html">Pricing</a><a class="" href="guide.html">Guide</a></nav></div></header>
+<main>
+<p class="eyebrow">COPY-PASTE FIXES</p><h1 class="page-h">Fix it in <em>five minutes</em></h1>
+<div class="split"><div class="card"><h3>1 · Secrets → variable references</h3><p class="mut">Never a real value in the file. Reference the variable, keep the value in your shell or OS keychain — and rotate anything that was ever committed.</p>
+<pre>"env": {
+  "GITHUB_PERSONAL_ACCESS_TOKEN":
+    "${GITHUB_PERSONAL_ACCESS_TOKEN}"
+}</pre></div>
+<div class="card"><h3>2 · Pin every package</h3><p class="mut"><code>npx -y pkg</code> runs tomorrow's unreviewed release. Pin the version you reviewed; upgrade on purpose.</p>
+<pre>"args": ["-y",
+  "@modelcontextprotocol/server-github@2025.4.8"]</pre></div>
+<div class="card"><h3>3 · Scope the filesystem</h3><p class="mut">One project folder, not your whole disk. The agent inherits exactly this reach.</p>
+<pre>"args": ["-y",
+  "@modelcontextprotocol/server-filesystem@2025.3.28",
+  "/home/you/projects/my-app"]</pre></div>
+<div class="card"><h3>4 · Keep the human checkpoint</h3><p class="mut">Remove write/delete/execute from autoApprove. Read-only tools only, if any.</p>
+<pre>"autoApprove": ["read_file", "list_directory"]</pre></div></div>
+<div class="card"><h3>5 · Remote servers: HTTPS + auth</h3><p class="mut">Plain HTTP leaks tool calls and tokens on the wire. HTTPS with a variable-referenced auth header:</p>
+<pre>"url": "https://docs.example.com/mcp",
+"headers": { "Authorization": "Bearer ${DOCS_API_TOKEN}" }</pre>
+<p class="cta"><a class="btn primary" href="auditor.html">Re-audit my config →</a></p></div></main>
+<footer><div class="foot"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<p class="mut">Free MCP config security auditor by Xyvara Labs. Private — your config never leaves your browser.</p>
+<div class="footbtns"><a href="index.html">Home</a><a href="auditor.html">Auditor</a><a href="checks.html">Checks</a><a href="fixes.html">Fixes</a><a href="pricing.html">Pricing</a><a href="guide.html">Guide</a><a href="https://github.com/xyvara/mcp-config-audit" target="_blank" rel="noopener">GitHub ↗</a><a href="https://xyvara-labs.vercel.app" target="_blank" rel="noopener">Xyvara Labs ↗</a></div>
+<p class="mut small">© 2026 Xyvara Labs · MIT License · Research figures checked 29 Dec 2026, sources in the GitHub README</p></div></footer>
+<script>var b=document.getElementById('burger'),l=document.getElementById('links');b.addEventListener('click',function(){var o=l.classList.toggle('open');b.setAttribute('aria-expanded',o);b.textContent=o?'✕':'☰';});</script>
+</body></html>

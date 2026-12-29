@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checks — MCP Config Audit by Xyvara Labs</title><meta name="description" content="All MCP config audit checks: secrets, unpinned packages, shell, Docker, auto-approve, remote HTTP and more.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+<link rel="stylesheet" href="style.css"></head><body>
+<header><div class="nav"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<button class="burger" id="burger" aria-label="Menu" aria-expanded="false">☰</button>
+<nav class="links" id="links"><a class="" href="index.html">Home</a><a class="" href="auditor.html">Auditor</a><a class="on" href="checks.html">Checks</a><a class="" href="fixes.html">Fixes</a><a class="" href="pricing.html">Pricing</a><a class="" href="guide.html">Guide</a></nav></div></header>
+<main>
+<p class="eyebrow">RULE CATALOGUE</p><h1 class="page-h">What we <em>check</em></h1>
+<p class="lead">Fourteen checks, four severities. Critical = someone can take your keys or your machine. Every finding ships with a concrete fix.</p>
+<div class="card"><table><tr><th>Check</th><th>Severity</th><th>Catches</th></tr>
+<tr><td><code>hardcoded-secret</code></td><td class="bad"><b>Critical</b></td><td>Real tokens/keys/passwords in env or headers (GitHub, OpenAI-style, AWS, Slack, Google, private keys, DB URLs)</td></tr>
+<tr><td><code>secret-in-args</code></td><td class="bad"><b>Critical</b></td><td>Secrets in command-line args — visible in the process list</td></tr>
+<tr><td><code>shell-access</code></td><td class="bad"><b>Critical</b></td><td>bash/sh/powershell as the server command</td></tr>
+<tr><td><code>docker-privileged</code></td><td class="bad"><b>Critical</b></td><td>--privileged, docker.sock mount, mounting /</td></tr>
+<tr><td><code>auto-approve-dangerous</code></td><td class="bad"><b>Critical</b></td><td>Write/delete/execute tools auto-approved, no human checkpoint</td></tr>
+<tr><td><code>curl-pipe-shell</code></td><td class="bad"><b>Critical</b></td><td>Download-and-execute remote scripts</td></tr>
+<tr><td><code>unpinned-package</code></td><td>High</td><td>npx/uvx package with no version or @latest — rug-pull surface</td></tr>
+<tr><td><code>broad-filesystem</code></td><td>High</td><td>Filesystem server scoped to /, ~ or a whole drive</td></tr>
+<tr><td><code>sensitive-path</code></td><td>High</td><td>Args pointing at .ssh / .aws / .env credential material</td></tr>
+<tr><td><code>bind-all-interfaces</code></td><td>High</td><td>0.0.0.0 binding — unauthenticated server on your network</td></tr>
+<tr><td><code>remote-http</code></td><td>High</td><td>Remote MCP server over plain HTTP</td></tr>
+<tr><td><code>danger-flag</code></td><td>High</td><td>--allow-all / --dangerously-* / --yolo style flags</td></tr>
+<tr><td><code>remote-no-auth</code> · <code>docker-host-network</code> · <code>unpinned-image</code> · <code>auto-approve</code></td><td>Medium</td><td>No auth header, host networking, :latest images, read-only auto-approve</td></tr>
+</table></div>
+<p class="cta"><a class="btn primary big-btn" href="auditor.html">Run the audit →</a></p></main>
+<footer><div class="foot"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>
+<p class="mut">Free MCP config security auditor by Xyvara Labs. Private — your config never leaves your browser.</p>
+<div class="footbtns"><a href="index.html">Home</a><a href="auditor.html">Auditor</a><a href="checks.html">Checks</a><a href="fixes.html">Fixes</a><a href="pricing.html">Pricing</a><a href="guide.html">Guide</a><a href="https://github.com/xyvara/mcp-config-audit" target="_blank" rel="noopener">GitHub ↗</a><a href="https://xyvara-labs.vercel.app" target="_blank" rel="noopener">Xyvara Labs ↗</a></div>
+<p class="mut small">© 2026 Xyvara Labs · MIT License · Research figures checked 29 Dec 2026, sources in the GitHub README</p></div></footer>
+<script>var b=document.getElementById('burger'),l=document.getElementById('links');b.addEventListener('click',function(){var o=l.classList.toggle('open');b.setAttribute('aria-expanded',o);b.textContent=o?'✕':'☰';});</script>
+</body></html>
