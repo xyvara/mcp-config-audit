@@ -63,24 +63,169 @@ const SHELLS = new Set(["bash", "sh", "zsh", "fish", "powershell", "pwsh", "cmd"
 const BROAD_PATHS = new Set(["/", "~", "$HOME", "${HOME}", "C:\\", "C:/", "/Users", "/home", "/root", ".", ".."]);
 const SENSITIVE_PATH = /(\.ssh|\.aws|\.gnupg|\.env\b|id_rsa|credentials)/i;
 const RUNNERS = new Set(["npx", "bunx", "pnpx", "uvx", "pipx"]);
+const SECRET_FLAG = /^--?(api[-_]?key|apikey|access[-_]?token|auth[-_]?token|token|secret|client[-_]?secret|password|passwd|credential|private[-_]?key|auth)$/i;
+const SECRET_QUERY = /^(api[-_]?key|apikey|access[-_]?token|auth[-_]?token|token|secret|client[-_]?secret|password|passwd|credential|auth|key)$/i;
+const TMP_PATH = /^\/(tmp|var\/tmp|dev\/shm)(\/|$)/;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+function isPlaceholderValue(v) {
+  const t = String(v ?? "").trim();
+  return !t || PLACEHOLDER.test(t) || /^\$\{[^}]+\}$/.test(t) || /^\$[A-Za-z_]\w*$/.test(t);
+}
+
+// Every secret-looking substring in a string (for scrubbing + sanitizing).
+function secretSubstrings(value) {
+  const s = String(value ?? "");
+  const out = [];
+  for (const p of SECRET_PATTERNS) {
+    const g = new RegExp(p.re.source, "g");
+    for (const m of s.matchAll(g)) out.push(m[0]);
+  }
+  // URL userinfo password + secret query params + db-url password.
+  for (const m of s.matchAll(/\b[a-z][a-z0-9+.-]*:\/\/([^\s/@:]+):([^\s/@]+)@/gi)) out.push(m[2]);
+  for (const m of s.matchAll(/[?&]([A-Za-z0-9_-]+)=([^&#\s"']+)/g)) {
+    if (SECRET_QUERY.test(m[1]) && !isPlaceholderValue(decodeURIComponent(m[2]))) out.push(m[2]);
+  }
+  return out.filter((x) => x && x.length >= 4 && !isPlaceholderValue(x));
+}
+
+// Replace secrets inside one string: URL credentials/query, known patterns.
+function sanitizeString(value) {
+  let s = String(value ?? "");
+  s = s.replace(/\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@:]+):([^\s/@]+)@/gi,
+    (m, scheme, user, pass) => isPlaceholderValue(pass) ? m : `${scheme}${user}:\${URL_PASSWORD}@`);
+  s = s.replace(/([?&])([A-Za-z0-9_-]+)=([^&#\s"']+)/g,
+    (m, sep, k, v) => SECRET_QUERY.test(k) && !isPlaceholderValue(v)
+      ? `${sep}${k}=\${${k.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}}` : m);
+  for (const p of SECRET_PATTERNS) {
+    s = s.replace(new RegExp(p.re.source, "g"), (m) => {
+      if (/^Bearer\s/i.test(m)) return "Bearer ${TOKEN}";
+      if (m.includes("://")) return m.replace(/:([^:@/]+)@$/, ":${PASSWORD}@");
+      return "${REDACTED_SECRET}";
+    });
+  }
+  return s;
+}
+
+// Flag-style secrets in an args array: --api-key VALUE / --token=VALUE.
+function flagSecrets(args) {
+  const hits = []; // {index, flag, value, inline}
+  args.forEach((a, i) => {
+    const eq = /^--?([A-Za-z0-9_-]+)=(.+)$/.exec(a);
+    if (eq && SECRET_FLAG.test("--" + eq[1]) && !isPlaceholderValue(eq[2])) {
+      hits.push({ index: i, flag: "--" + eq[1], value: eq[2], inline: true });
+    } else if (SECRET_FLAG.test(a) && i + 1 < args.length && !isPlaceholderValue(args[i + 1]) && !String(args[i + 1]).startsWith("-")) {
+      hits.push({ index: i + 1, flag: a, value: args[i + 1], inline: false });
+    }
+  });
+  return hits;
+}
+
+function urlsIn(value) {
+  return [...String(value ?? "").matchAll(/\bhttps?:\/\/[^\s"'<>]+/gi)].map((m) => m[0].replace(/[),.;]+$/, ""));
+}
+
+function urlSecrets(u) {
+  const out = [];
+  if (u.password && !isPlaceholderValue(decodeURIComponent(u.password))) out.push("password in URL userinfo");
+  for (const k of u.searchParams.keys()) {
+    if (SECRET_QUERY.test(k) && !isPlaceholderValue(u.searchParams.get(k))) out.push(`"${k}" query parameter`);
+  }
+  return out;
+}
+
+// Tokenize a shell -c string (quotes respected, nothing executed).
+function shellTokens(str) {
+  const out = [];
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g;
+  for (const m of String(str).matchAll(re)) out.push(m[1] ?? m[2] ?? m[3]);
+  return out;
+}
+
+// docker/podman run|create: first positional arg is the image.
+const DOCKER_VALUE_FLAGS = new Set(["-v","--volume","-e","--env","--name","-p","--publish","--network","--net","--mount","--entrypoint","-w","--workdir","-u","--user","--platform","--add-host","--dns","-l","--label","--restart","-m","--memory","--cpus","--hostname","--env-file","--expose","--cap-add","--cap-drop","--device","--security-opt","--tmpfs","--log-opt","--stop-timeout","--pull","--runtime","--ip","--mac-address","--group-add","--health-cmd","--health-interval","--health-timeout","--health-retries","--cidfile","--detach-keys","--domainname","--gpus","--init-path","--label-file","--log-driver","--memory-swap","--memory-reservation","--pids-limit","--stop-signal","--sysctl","--ulimit","--userns","--uts","--volumes-from","--workdir","--annotation","--cgroup-parent","--cpu-shares","--cpuset-cpus","--device-cgroup-rule","--dns-option","--dns-search","--ip6","--link","--oom-kill-disable","--oom-score-adj","--read-only","--shm-size","--storage-opt","--tty","--interactive"]);
+function dockerImage(args) {
+  let i = 0;
+  if (args[0] === "run" || args[0] === "create") i = 1;
+  for (; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--") return args[i + 1] || null;
+    if (!a.startsWith("-") || a === "-") return a;
+    const eq = a.indexOf("=");
+    const flag = eq > 0 ? a.slice(0, eq) : a;
+    if (eq > 0) continue;                       // --flag=value
+    if (DOCKER_VALUE_FLAGS.has(flag)) { i++; continue; }  // --flag value
+    if (/^-[a-zA-Z]+$/.test(a)) {
+      // Combined shorts: -it / -rm style booleans, or -v/path, -eK=V attached.
+      const letters = a.slice(1);
+      const valueLetter = [...letters].findIndex((c) => "veplumw".includes(c));
+      if (valueLetter >= 0 && valueLetter === letters.length - 1) i++; // value is next arg
+      continue;
+    }
+  }
+  return null;
+}
+function imagePinned(image) {
+  if (!image) return true;
+  if (/@sha256:[0-9a-f]+/i.test(image)) return true;
+  const last = image.split("/").pop();
+  const colon = last.lastIndexOf(":");
+  if (colon < 0) return false;
+  const tag = last.slice(colon + 1);
+  return tag !== "" && tag !== "latest";
+}
+
 
 export function redact(value) {
   const s = String(value);
   return s.length <= 8 ? "••••" : `${s.slice(0, 4)}••••${s.slice(-2)}`;
 }
 
+// Locate first JSON syntax error (parser messages often omit position).
+function jsonErrorPos(t) {
+  let i = 0;
+  const ws = () => { while (i < t.length && /\s/.test(t[i])) i++; };
+  const str = () => { i++; while (i < t.length && t[i] !== '"') { if (t[i] === "\\") i++; i++; } if (i >= t.length) return false; i++; return true; };
+  function value() {
+    ws(); if (i >= t.length) return false;
+    const c = t[i];
+    if (c === "{") { i++; ws(); if (t[i] === "}") { i++; return true; }
+      for (;;) { ws(); if (t[i] !== '"' || !str()) return false; ws(); if (t[i] !== ":") return false; i++; if (!value()) return false; ws();
+        if (t[i] === ",") { i++; continue; } if (t[i] === "}") { i++; return true; } return false; } }
+    if (c === "[") { i++; ws(); if (t[i] === "]") { i++; return true; }
+      for (;;) { if (!value()) return false; ws(); if (t[i] === ",") { i++; continue; } if (t[i] === "]") { i++; return true; } return false; } }
+    if (c === '"') return str();
+    const lit = /^(true|false|null)/.exec(t.slice(i));
+    if (lit) { i += lit[0].length; return true; }
+    const num = /^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/.exec(t.slice(i));
+    if (num) { i += num[0].length; return true; }
+    return false;
+  }
+  if (!value()) return i;
+  ws(); return i < t.length ? i : -1;
+}
+
 // Tolerant JSONC parse: strip // and /* */ comments + trailing commas.
+// Replacements keep the same length so error line/column stay true.
 export function parseConfig(text) {
   if (!text || !String(text).trim()) return { ok: false, error: "Empty input — paste your MCP config JSON first." };
-  let t = String(text).trim();
-  // Strip a markdown code fence if the user pasted one.
-  t = t.replace(/^```(?:json|jsonc)?\s*/i, "").replace(/```\s*$/, "");
-  const noComments = t.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str || "");
-  const noTrailing = noComments.replace(/,\s*([}\]])/g, "$1");
+  let t = String(text);
+  t = t.replace(/^\s*```(?:json|jsonc)?[^\n]*\n/i, (m) => " ".repeat(m.length)).replace(/```\s*$/, (m) => " ".repeat(m.length));
+  const blank = (m) => m.replace(/[^\n]/g, " ");
+  const noComments = t.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, str) => str || blank(m));
+  const noTrailing = noComments.replace(/,(\s*[}\]])/g, (m, tail) => " " + tail);
   try {
     return { ok: true, config: JSON.parse(noTrailing) };
   } catch (e) {
-    return { ok: false, error: `Could not parse JSON: ${e.message}. Check for missing quotes or commas.` };
+    let line = 1, column = 1;
+    const posMatch = /position (\d+)/i.exec(e.message || "");
+    let pos = posMatch ? Number(posMatch[1]) : -1;
+    if (pos < 0 || pos > noTrailing.length) pos = jsonErrorPos(noTrailing);
+    if (pos < 0) pos = Math.max(0, noTrailing.search(/\S/));
+    const upto = noTrailing.slice(0, pos);
+    line = upto.split("\n").length;
+    column = pos - upto.lastIndexOf("\n");
+    return { ok: false, line, column, error: `Could not parse JSON at line ${line}, column ${column}: ${e.message}. Check for missing quotes or commas near there.` };
   }
 }
 
@@ -165,11 +310,73 @@ export function auditConfig(text) {
         `An argument contains a ${kind.toLowerCase()} (${redact(a)}). Arguments are visible in ps / Task Manager to any process on the machine.`,
         "Move it into an env variable reference and rotate it.");
     }
+    for (const hit of flagSecrets(args)) {
+      add("secret-in-args", "critical", name, `Secret passed as ${hit.flag} argument`,
+        `The value after ${hit.flag} is a real-looking secret (${redact(hit.value)}). Arguments are visible in ps / Task Manager to any process on the machine.`,
+        `Use a variable reference instead: "${hit.flag}" with "\${SECRET}" as the value, and rotate the exposed secret.`);
+    }
+    // 2b. URLs inside args: plain http + credentials/query secrets.
+    for (const a of args) {
+      for (const raw of urlsIn(a)) {
+        let u = null; try { u = new URL(raw); } catch { continue; }
+        if (u.protocol === "http:" && !LOCAL_HOSTS.has(u.hostname)) {
+          add("remote-http", "high", name, `Plain HTTP URL in arguments: ${u.hostname}`,
+            "An http:// endpoint in args sends tool calls, results and any token unencrypted over the network.",
+            "Use the https:// endpoint. Localhost http is fine; remote http is not.");
+        }
+        const leaks = urlSecrets(u);
+        if (leaks.length) {
+          add("secret-in-url", "critical", name, `Secret inside URL in arguments (${leaks.join(", ")})`,
+            `A URL argument carries a credential (${leaks.join(", ")}). URLs land in process lists, logs and shell history.`,
+            "Move the credential into an auth header / env variable reference and rotate it.");
+        }
+      }
+    }
     // 3. Shell as the command.
     if (SHELLS.has(command)) {
       add("shell-access", "critical", name, `Server runs through a shell (${command})`,
         "A shell wrapper means the agent effectively has arbitrary command execution with your user permissions — one poisoned tool description away from running anything.",
         "Run the server binary directly (npx/uvx/node with a pinned package) instead of bash -c / sh -c.");
+    }
+    // 3b. sudo / doas: root for the agent.
+    const shellText = SHELLS.has(command) ? args.join(" ") : "";
+    const shellPrivileged = SHELLS.has(command) && shellTokens(shellText).some((t) => ["sudo", "doas"].includes(baseName(t.replace(/^[;&|]+|[;&|]+$/g, ""))));
+    if (command === "sudo" || command === "doas" || shellPrivileged) {
+      add("privileged-command", "high", name, "Server runs with sudo/doas (root)",
+        "The server process gets full root. Any prompt injection or poisoned tool call inherits root, not just your user.",
+        "Run the server as your normal user. If it truly needs one privileged action, scope a narrow sudoers rule to that single command.");
+    }
+    // 3c. Scripts/binaries from world-writable temp dirs.
+    for (const cand of [s.command, ...args]) {
+      const path = String(cand || "").trim().replace(/^["']|["']$/g, "");
+      if (TMP_PATH.test(path)) {
+        add("tmp-script", "high", name, `Runs code from a temp directory: ${path}`,
+          "/tmp, /var/tmp and /dev/shm are writable by every local user/process — the file your agent runs can be swapped by anything on the machine.",
+          "Install the server in a folder only you can write (your home / a pinned package) and point the config there.");
+        break;
+      }
+    }
+    // 3d. TLS verification switched off.
+    const tlsOff = Object.entries(env).some(([k, v]) => k === "NODE_TLS_REJECT_UNAUTHORIZED" && ["0", "false"].includes(String(v).trim().toLowerCase()))
+      || args.some((a) => /NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*0/.test(a)) || /NODE_TLS_REJECT_UNAUTHORIZED\s*=\s*0/.test(shellText);
+    if (tlsOff) {
+      add("tls-verification-disabled", "high", name, "NODE_TLS_REJECT_UNAUTHORIZED=0 disables TLS checks",
+        "With certificate verification off, any network attacker can impersonate the remote server and read or alter tool calls and tokens.",
+        "Remove it. If a self-signed cert is the issue, trust that one CA with NODE_EXTRA_CA_CERTS instead.");
+    }
+    // 3e. Unpinned package hidden inside a shell wrapper.
+    if (SHELLS.has(command)) {
+      const tokens = shellTokens(args.join(" "));
+      for (let i = 0; i < tokens.length; i++) {
+        if (!RUNNERS.has(baseName(tokens[i]))) continue;
+        const pkg = packageArg(tokens.slice(i + 1));
+        if (pkg && !isPinnedPackage(pkg)) {
+          add("unpinned-package", "high", name, `Unpinned package in shell wrapper: ${pkg}`,
+            `The wrapper runs "${baseName(tokens[i])} ${pkg}" — whatever the newest published version is, every launch. A compromised update runs with your keys and files.`,
+            `Pin an exact version you have reviewed, e.g. "${pkg.replace(/@latest$/, "")}@<version>".`);
+        }
+        break;
+      }
     }
     // 4. Unpinned package = rug-pull surface.
     if (RUNNERS.has(command)) {
@@ -193,8 +400,8 @@ export function auditConfig(text) {
           "Host networking exposes every local service (databases, admin panels) to the server.",
           "Use the default bridge network and publish only the ports the server needs.");
       }
-      const image = args.filter((a) => !a.startsWith("-")).pop();
-      if (image && (!image.includes(":") || image.endsWith(":latest"))) {
+      const image = dockerImage(args);
+      if (image && !imagePinned(image)) {
         add("unpinned-image", "medium", name, `Unpinned Docker image: ${image}`,
           "An untagged / :latest image changes under you on every pull.",
           "Pin image:tag (ideally image@sha256:<digest>) and update on purpose.");
@@ -229,14 +436,22 @@ export function auditConfig(text) {
       try { u = new URL(url); } catch { /* handled below */ }
       if (!u) {
         add("bad-url", "low", name, `Unparseable server URL: ${url}`, "The client will likely fail to connect.", "Check the URL for typos.");
-      } else if (u.protocol === "http:" && !["localhost", "127.0.0.1", "::1"].includes(u.hostname)) {
-        add("remote-http", "high", name, `Remote server over plain HTTP: ${u.hostname}`,
-          "Tool calls, results and any token travel unencrypted and can be read or altered on the network path.",
-          "Use the https:// endpoint. If the provider has none, do not send it secrets.");
-      } else if (u.protocol === "https:" && !Object.keys(headers).some((k) => /auth|api[-_]?key|token/i.test(k))) {
+      } else {
+        const leaks = urlSecrets(u);
+        if (leaks.length) {
+          add("secret-in-url", "critical", name, `Secret inside server URL (${leaks.join(", ")})`,
+            `The server URL carries a credential (${leaks.join(", ")}). URLs get logged, synced and screenshotted with the config.`,
+            "Move it into an auth header with a variable reference, e.g. \"Authorization\": \"Bearer ${TOKEN}\", and rotate the exposed credential.");
+        }
+        if (u.protocol === "http:" && !LOCAL_HOSTS.has(u.hostname)) {
+          add("remote-http", "high", name, `Remote server over plain HTTP: ${u.hostname}`,
+            "Tool calls, results and any token travel unencrypted and can be read or altered on the network path.",
+            "Use the https:// endpoint. If the provider has none, do not send it secrets.");
+        } else if (u.protocol === "https:" && !leaks.length && !Object.keys(headers).some((k) => /auth|api[-_]?key|token/i.test(k))) {
         add("remote-no-auth", "medium", name, `Remote server with no auth header: ${u.hostname}`,
           "No Authorization / API-key header is configured. Either the server is open to anyone, or your client is silently unauthenticated.",
           "Add an auth header using a variable reference, e.g. \"Authorization\": \"Bearer ${TOKEN}\".");
+        }
       }
     }
     // 8. Auto-approve: the human checkpoint, removed.
@@ -265,7 +480,23 @@ export function auditConfig(text) {
   const counts = { critical: 0, high: 0, medium: 0, low: 0 };
   for (const f of findings) counts[f.severity]++;
   const score = Math.max(0, 100 - findings.reduce((n, f) => n + penalty[f.severity], 0));
-  const grade = score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 40 ? "D" : "F";
+  let grade = score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 40 ? "D" : "F";
+  const rank = { A: 4, B: 3, C: 2, D: 1, F: 0 };
+  if (counts.critical > 0 && rank[grade] > rank.D) grade = "D"; // any critical: never above D
+  else if (counts.high > 0 && rank[grade] > rank.B) grade = "B"; // any high: never above B
+  // Bug 9 gate: no collected secret may survive in any finding text.
+  const secrets = new Set();
+  const walk = (v) => {
+    if (typeof v === "string") secretSubstrings(v).forEach((x) => secrets.add(x));
+    else if (Array.isArray(v)) { flagSecrets(v.map(String)).forEach((h) => secrets.add(h.value)); v.forEach(walk); }
+    else if (v && typeof v === "object") Object.entries(v).forEach(([k, val]) => {
+      if (SECRET_NAME.test(k) && typeof val === "string" && val.length >= 8 && !isPlaceholderValue(val)) secrets.add(val.replace(/^Bearer\s+/i, ""));
+      walk(val);
+    });
+  };
+  walk(parsed.config);
+  const scrub = (t) => { let out = String(t); for (const sec of secrets) if (sec.length >= 4) out = out.split(sec).join("••••"); return out; };
+  for (const f of findings) { f.title = scrub(f.title); f.detail = scrub(f.detail); f.fix = scrub(f.fix); f.server = scrub(f.server); }
   const order = { critical: 0, high: 1, medium: 2, low: 3 };
   findings.sort((a, b) => order[a.severity] - order[b.severity]);
   return {
@@ -289,12 +520,20 @@ export function sanitizeConfig(config) {
           if (kind || named) {
             const varName = k.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
             s[key][k] = key === "headers" && /^bearer\s/i.test(String(v)) ? `Bearer \${${varName}}` : `\${${varName}}`;
-          }
+          } else if (typeof v === "string") s[key][k] = sanitizeString(v);
         }
       }
     }
+    for (const key of ["url", "serverUrl", "endpoint", "command"]) {
+      if (typeof s[key] === "string") s[key] = sanitizeString(s[key]);
+    }
     if (Array.isArray(s.args)) {
-      s.args = s.args.map((a) => (findSecret(a) ? "${REDACTED_SECRET}" : a));
+      const hits = new Map(flagSecrets(s.args.map(String)).map((h) => [h.index, h]));
+      s.args = s.args.map((a, i) => {
+        const hit = hits.get(i);
+        if (hit) return hit.inline ? `${hit.flag}=\${REDACTED_SECRET}` : "${REDACTED_SECRET}";
+        return typeof a === "string" ? sanitizeString(a) : a;
+      });
     }
     for (const key of ["autoApprove", "alwaysAllow", "autoApproveTools"]) {
       if (Array.isArray(s[key])) {

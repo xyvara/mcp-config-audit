@@ -23,24 +23,73 @@
 import { auditConfig, markdownReport, SAMPLE_RISKY, SAMPLE_SAFE } from "./src/core.js";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let last = null;
+let last = null, filter = "all", timer = null;
+const SEVS = ["all", "critical", "high", "medium", "low"];
+
+function clearResults(msg) {
+  last = null;
+  $("result").innerHTML = `<p class="mut">${esc(msg)}</p>`;
+  $("sanitizedCard").hidden = true;
+}
+function findingLine(f) {
+  const lines = $("input").value.split("\n");
+  const hints = [f.server, ...[...f.title.matchAll(/"([^"]+)"|: ([^\s]+)$/g)].flatMap((m) => [m[1], m[2]]).filter(Boolean)];
+  for (const h of hints) {
+    const idx = lines.findIndex((l) => l.includes(h));
+    if (idx >= 0) return idx;
+  }
+  return -1;
+}
+function highlightLine(idx) {
+  if (idx < 0) return;
+  const ta = $("input"), lines = ta.value.split("\n");
+  const start = lines.slice(0, idx).reduce((n, l) => n + l.length + 1, 0);
+  ta.focus();
+  ta.setSelectionRange(start, start + lines[idx].length);
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+  ta.scrollTop = Math.max(0, idx * lh - ta.clientHeight / 3);
+}
 function render() {
-  const r = auditConfig($("input").value);
+  const text = $("input").value;
+  if (!text.trim()) { clearResults("Paste your MCP config — audit runs as you type. Nothing leaves this tab."); return; }
+  const r = auditConfig(text);
   last = r;
-  if (!r.ok) { $("result").innerHTML = `<h3 class="bad">Could not audit</h3><p class="mut">${esc(r.error)}</p>`; $("sanitizedCard").hidden = true; return; }
+  if (!r.ok) {
+    $("result").innerHTML = `<h3 class="bad">Could not audit</h3><p class="mut">${esc(r.error)}</p>`;
+    $("sanitizedCard").hidden = true;
+    return;
+  }
   const color = r.grade === "A" ? "good" : (r.grade === "F" || r.grade === "D") ? "bad" : "";
-  let h = `<p class="mut">Servers: ${r.servers.map(s=>esc(s.name)).join(", ")}</p>
-    <div class="big">Grade <span class="${color}">${r.grade}</span><span> · ${r.score}/100</span></div>
-    <div class="bar"><i style="width:${100-r.score}%"></i></div>
-    <p><b class="bad">${r.counts.critical} critical</b> · ${r.counts.high} high · ${r.counts.medium} medium · ${r.counts.low} low</p>`;
+  let h = `<p class="mut">Servers: ${r.servers.map((x) => esc(x.name)).join(", ")}</p>
+    <div class="big">Grade <span class="${color}">${esc(r.grade)}</span><span> · ${r.score}/100</span></div>
+    <div class="bar" role="progressbar" aria-valuenow="${r.score}" aria-valuemin="0" aria-valuemax="100" aria-label="Security score"><i style="width:${r.score}%"></i></div>
+    <div class="chips" role="group" aria-label="Filter by severity">${SEVS.map((sev) =>
+      `<button type="button" class="chip${filter === sev ? " on" : ""}" data-sev="${sev}">${sev === "all" ? "All" : esc(sev)}${sev === "all" ? ` (${r.findings.length})` : ` (${r.counts[sev]})`}</button>`).join("")}</div>`;
+  const shown = r.findings.filter((f) => filter === "all" || f.severity === filter);
   if (!r.findings.length) h += `<p class="good"><b>No findings.</b> Pinned, scoped, secrets in variables. Re-audit after every change.</p>`;
-  for (const f of r.findings) h += `<div class="finding"><p><b class="${f.severity==="critical"?"bad":""}">[${esc(f.severity.toUpperCase())}] ${esc(f.server)}</b> — ${esc(f.title)}</p><p class="mut">${esc(f.detail)}</p><p class="fix">Fix: ${esc(f.fix)}</p></div>`;
+  else if (!shown.length) h += `<p class="mut">No ${esc(filter)} findings.</p>`;
+  const byServer = new Map();
+  for (const f of shown) { if (!byServer.has(f.server)) byServer.set(f.server, []); byServer.get(f.server).push(f); }
+  for (const [server, list] of byServer) {
+    h += `<h3 class="srv">${esc(server)}</h3>`;
+    for (const f of list) {
+      const idx = r.findings.indexOf(f);
+      h += `<div class="finding" data-idx="${idx}" tabindex="0" role="button" title="Click to highlight the config line"><p><b class="${f.severity === "critical" ? "bad" : ""}">[${esc(f.severity.toUpperCase())}]</b> ${esc(f.title)}</p><p class="mut">${esc(f.detail)}</p><p class="fix">Fix: ${esc(f.fix)}</p></div>`;
+    }
+  }
   $("result").innerHTML = h;
+  $("result").querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => { filter = c.dataset.sev; render(); }));
+  $("result").querySelectorAll(".finding").forEach((el) => {
+    const go = () => highlightLine(findingLine(r.findings[Number(el.dataset.idx)]));
+    el.addEventListener("click", go);
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+  });
   $("sanitized").textContent = r.sanitized;
   $("sanitizedCard").hidden = false;
 }
+function schedule() { clearTimeout(timer); timer = setTimeout(render, 300); }
 $("run").addEventListener("click", render);
-$("input").addEventListener("input", () => { if ($("input").value.trim().length > 20) render(); });
+$("input").addEventListener("input", schedule);
 $("loadRisky").addEventListener("click", () => { $("input").value = SAMPLE_RISKY; render(); });
 $("loadSafe").addEventListener("click", () => { $("input").value = SAMPLE_SAFE; render(); });
 $("file").addEventListener("change", async (e) => { const f = e.target.files[0]; if (f) { $("input").value = await f.text(); render(); } });
@@ -51,7 +100,7 @@ $("downloadReport").addEventListener("click", () => {
   a.href = URL.createObjectURL(new Blob([last ? markdownReport(last) : ""], {type:"text/markdown"}));
   a.download = "mcp-config-audit-report.md"; a.click(); URL.revokeObjectURL(a.href);
 });
-$("input").value = SAMPLE_RISKY; render();
+clearResults("Paste your MCP config — audit runs as you type. Nothing leaves this tab.");
 </script>
 </main>
 <footer><div class="foot"><a class="logo" href="index.html"><span class="flame">🛡️</span>MCP<span>ConfigAudit</span></a>

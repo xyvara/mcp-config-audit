@@ -60,3 +60,13 @@ footer{border-top:1px solid var(--line);background:rgba(4,5,15,.9);padding:46px 
 .links{display:none;width:100%;flex-direction:column;padding:8px 0}
 .links.open{display:flex}.links a{text-align:center}
 .nav{flex-wrap:wrap}.big{font-size:42px}}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.chip{padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:#ffffff10;color:var(--mut);font-weight:800;font-size:13px;cursor:pointer;text-transform:capitalize}
+.chip.on{background:linear-gradient(135deg,var(--acc),var(--pink));color:#fff;border-color:transparent}
+.srv{margin:20px 0 4px;font-size:17px;color:var(--acc2);word-break:break-word}
+.finding{cursor:pointer}.finding:hover,.finding:focus{border-color:var(--acc);outline:none}
+.bar i{transition:width .35s ease}
+@media(max-width:480px){main{padding:28px 12px 56px}.card{padding:18px 14px;border-radius:18px}
+textarea{font-size:12.5px;padding:11px}.big{font-size:36px}.btn.sm{padding:8px 11px}
+.chip{padding:6px 11px;font-size:12px}h1.page-h{font-size:34px}.lead{font-size:16px}}
